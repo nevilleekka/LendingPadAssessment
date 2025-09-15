@@ -1,0 +1,145 @@
+﻿@page "/"
+@page "/ai"
+@page "/am"
+
+@rendermode InteractiveServer
+
+
+@using AI_Console.Plugins
+@using Azure
+@using Azure.AI.OpenAI
+
+@using System.Runtime.CompilerServices
+@using System.Text
+@using Microsoft.SemanticKernel
+@using Microsoft.SemanticKernel.ChatCompletion
+@using Microsoft.SemanticKernel.Connectors.OpenAI
+@using System.Diagnostics
+@using MudBlazor
+
+@inject Kernel kernel
+@inject IChatCompletionService chatCompletionService
+@inject IScrollManager ScrollManager
+
+<MudCardHeader>
+    <h3> Artificial Mind: Arterion</h3>
+</MudCardHeader>
+
+<MudPaper Elevation="0" Height="500px" Class="d-flex flex-column overflow-scroll">
+
+    @if (History.Count > 0)
+    {
+        @foreach (ChatMessageContent chat in History)
+        {
+            if (!string.IsNullOrEmpty(chat.Content))
+            {
+                //.Equals("User") ? "User":"Nebbie")
+                <MudChat ChatPosition="ChatBubblePosition.Start">
+                    <MudChatHeader>@(GetRevisedRole(chat.Role.ToString()))</MudChatHeader>
+                    <MudChatBubble>
+                        @chat.Content?.ToString()
+                    </MudChatBubble>
+
+                </MudChat>
+            }
+        }
+
+
+        @if (Loading)
+        {
+            <MudPaper Class="align-center">
+                <MudProgressCircular Color="Color.Default" Indeterminate="true" />
+                <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+                <MudProgressCircular Color="Color.Secondary" Indeterminate="true" />
+                <MudProgressCircular Color="Color.Success" Indeterminate="true" />
+                <MudProgressCircular Color="Color.Info" Indeterminate="true" />
+            </MudPaper>
+        }
+
+    }
+
+</MudPaper>
+
+
+<MudTextField @bind-Value="Prompt" Label="Prompt" Variant="Variant.Outlined" TextUpdateSuppression="false" Immediate="true" OnKeyDown="SendPrompt" />
+
+@code {
+
+    public ChatHistory History { get; set; } = new ChatHistory();
+    string? Prompt { get; set; }
+    bool Loading { get; set; }
+
+    ElementReference TextAreaRef;
+
+    private readonly OpenAIPromptExecutionSettings AiExecutionSettings = new OpenAIPromptExecutionSettings
+    {
+        FunctionChoiceBehavior = FunctionChoiceBehavior.Auto()
+    };
+
+
+
+    protected override async Task OnInitializedAsync()
+    {
+        kernel.ImportPluginFromType<UserPlugin>();
+
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+
+        await ScrollToBottom();
+    }
+
+    public async Task SendPrompt(KeyboardEventArgs e)
+    {
+        if (!string.IsNullOrEmpty(Prompt))
+        {
+            if (e.Key == "Enter")
+            {
+
+                History.AddUserMessage(Prompt);
+                Loading = true;
+
+                ChatMessageContent result = await chatCompletionService.GetChatMessageContentAsync(
+                         History,
+                         executionSettings: AiExecutionSettings,
+                         kernel: kernel
+                     );
+
+                History.Add(result);
+                Prompt = string.Empty;
+                Loading = false;
+
+                StateHasChanged();
+
+
+            }
+        }
+    }
+
+    public string GetRevisedRole(string role)
+    {
+        switch (role.ToLower())
+        {
+            case "user":
+                return "Nebbie";
+                break;
+            case "assistant":
+                return "Arterion";
+                break;
+            default:
+                return role;
+                break;
+        }
+    }
+
+    public ValueTask ScrollToBottom()
+    {
+        return ScrollManager.ScrollToBottomAsync(".mud-paper", ScrollBehavior.Smooth);
+    }
+
+
+}
+
+
+
